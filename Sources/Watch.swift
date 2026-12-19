@@ -36,6 +36,8 @@ struct WatchView:View {
     @AppStorage("dmDensity") var density = 0.8
     @AppStorage("episodePanel") var side = true
     @State var settings = false
+    @State var trackPanel = false
+    @AppStorage("captionSize") var captionSize = 22.0
     @State var fullscreen = false
     @State var sideBeforeFull = true
     @State var visible = true
@@ -45,7 +47,7 @@ struct WatchView:View {
     @FocusState var writing:Bool
     var body:some View {
         VStack(spacing:0) {
-            if visible || side || !p.playing || writing || settings || !p.error.isEmpty {header}
+            if visible || side || !p.playing || writing || settings || trackPanel || !p.error.isEmpty {header}
             HStack(spacing:0) {
                 VStack(spacing:0) {
                     ZStack {
@@ -54,6 +56,12 @@ struct WatchView:View {
                         if showDM && !p.bullets.isEmpty {
                             BulletOverlay(bullets:p.bullets,player:p.player,opacity:opacity,fontSize:fontSize,area:area,delay:p.delay+p.adOffset,density:density)
                                 .id(p.revision).allowsHitTesting(false)
+                        }
+                        if !p.externalText.isEmpty {
+                            SubtitleOverlay(text:p.externalText,fontSize:captionSize)
+                                .padding(.horizontal,25).padding(.bottom,24)
+                                .frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.bottom)
+                                .allowsHitTesting(false)
                         }
                         Color.clear.contentShape(Rectangle()).onTapGesture(count:2){toggleFull()}.onTapGesture{writing = false; p.toggle();showControls()}
                         if p.skipped != nil {
@@ -72,7 +80,7 @@ struct WatchView:View {
                             Button {p.toggle()} label:{ Image(systemName:"play.fill").label(27,.bold,.white).frame(width:70,height:70).background(.black.opacity(0.46)).clipShape(Circle()) }.buttonStyle(.plain)
                         }
                     }.frame(maxWidth:.infinity,maxHeight:.infinity).clipped()
-                    if visible || side || !p.playing || writing || settings || !p.error.isEmpty {
+                    if visible || side || !p.playing || writing || settings || trackPanel || !p.error.isEmpty {
                         controls.onHover {v in held = v;showControls()}
                     }
                 }
@@ -87,7 +95,7 @@ struct WatchView:View {
         .onReceive(NotificationCenter.default.publisher(for:NSWindow.didEnterFullScreenNotification)){_ in fullscreen = true;sideBeforeFull = side;side = false;showControls()}
         .onReceive(NotificationCenter.default.publisher(for:NSWindow.didExitFullScreenNotification)){_ in fullscreen = false;side = sideBeforeFull;showControls()}
         .onReceive(NotificationCenter.default.publisher(for:.playerKey)){note in
-            guard let key = note.object as? String,!app.checking,!settings,!writing else {return}
+            guard let key = note.object as? String,!app.checking,!settings,!trackPanel,!writing else {return}
             switch key {
             case "space":p.toggle()
             case "left":p.seek(p.position-10)
@@ -108,7 +116,7 @@ struct WatchView:View {
         guard !side && !held && p.playing else {return}
         hideTask = Task {
             try? await Task.sleep(nanoseconds:3_100_000_000)
-            if !Task.isCancelled && !side && !held && !settings && !writing {visible = false}
+            if !Task.isCancelled && !side && !held && !settings && !trackPanel && !writing {visible = false}
         }
     }
     func toggleFull(){NSApp.mainWindow?.toggleFullScreen(nil)}
@@ -118,9 +126,9 @@ struct WatchView:View {
             IconTap(icon:"chevron.left",help:"返回选集",size:16,color:.white){if fullscreen {toggleFull()};app.stop()}
             Text(p.card.title).label(15,.semibold,.white).lineLimit(1)
             Text(p.source.local && p.source.episodes.count == 1 ? "":p.ep.name).label(13,.medium,.white.opacity(0.67)).lineLimit(1)
-            Spacer()
-            if app.autoPick {Image(systemName:"sparkles").label(12,.semibold,.pinky)}
-            Text([p.source.provider,p.resolution].filter{!$0.isEmpty}.joined(separator:" · ")).label(12,.medium,.white.opacity(0.75))
+            Spacer().frame(minWidth:60,maxHeight:.infinity).background(WindowDragArea()).layoutPriority(-1)
+            Text(p.source.provider).label(12,.medium,.white.opacity(0.72)).lineLimit(1)
+            ResolutionMenu(p:p)
             IconTap(icon:"star",help:"评分",color:.white){app.rating = p.card}
             IconTap(icon:"sidebar.right",help:side ? "收起选集" : "展开选集和线路",color:side ? .pinky:.white){side.toggle();showControls()}
         }.padding(.horizontal,14).frame(height:53).background(Color(0x18191F))
@@ -146,24 +154,8 @@ struct WatchView:View {
                     }
                 } label:{Text(String(format:"%g×",p.speed)).label(14,.semibold,.white).frame(width:42)}
                 .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help("播放速度")
-                if !p.subtitleOptions.isEmpty || p.audioOptions.count>1 {
-                    Menu {
-                        Section("字幕") {
-                            Button("关闭字幕"){p.selectTrack(nil,audio:false)}
-                            ForEach(p.subtitleOptions.indices,id:\.self){i in
-                                let o = p.subtitleOptions[i]
-                                Button((p.subtitleName == o.displayName ? "✓ " : "")+o.displayName){p.selectTrack(o,audio:false)}
-                            }
-                        }
-                        Section("音轨") {
-                            ForEach(p.audioOptions.indices,id:\.self){i in
-                                let o = p.audioOptions[i]
-                                Button((p.audioName == o.displayName ? "✓ " : "")+o.displayName){p.selectTrack(o,audio:true)}
-                            }
-                        }
-                    } label:{Image(systemName:"captions.bubble").foregroundColor(.white)}
-                    .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-                }
+                IconTap(icon:"captions.bubble",help:"字幕与配音",size:16,color:p.externalIndex != nil || !p.subtitleName.isEmpty ? .pinky : .white){trackPanel.toggle()}
+                    .popover(isPresented:$trackPanel,arrowEdge:.top) {TrackControls(p:p,presented:$trackPanel).environmentObject(app)}
                 IconTap(icon:p.volume == 0 ? "speaker.slash.fill":"speaker.wave.2.fill",help:"静音",size:14,color:.white){p.volume = p.volume > 0 ? 0:0.6}
                 Slider(value:$p.volume,in:0...1).frame(width:67).controlSize(.small).colorScheme(.dark)
                 IconTap(icon:fullscreen ? "arrow.down.forward.and.arrow.up.backward":"arrow.up.left.and.arrow.down.right",help:"全屏 F",size:15,color:.white){toggleFull()}
@@ -239,7 +231,7 @@ struct EpisodePanel:View {
                 HStack {
                     Text("播放线路").label(14,.semibold,.white)
                     Spacer()
-                    Button {app.autoPick = true;app.qualityCache.removeAll();app.play(p.source,p.index,at:p.position)} label:{Label("优选高清",systemImage:"sparkles").label(12,.medium,.pinky)}.buttonStyle(.plain)
+                    Button {app.recheckHD(p.source,p.index,at:p.position)} label:{Label("重新检测",systemImage:"sparkles").label(12,.medium,.pinky)}.buttonStyle(.plain)
                 }
                 ForEach(app.choices.prefix(8)) {s in
                     let selected = s.id == p.source.id
@@ -253,7 +245,7 @@ struct EpisodePanel:View {
                             Spacer()
                             if selected {Text(p.resolution)}
                             else if locked {Text("未开放")}
-                            else if let q {Text(q.success ? String(q.height)+"P" : "未出画面")}
+                            else if let q {Text(q.success ? "约 "+String(q.height)+"P" : "未出画面")}
                             else {Text(s.caption)}
                         }.label(12,.medium,selected ? .pinky : .white.opacity(locked ? 0.4:0.75)).frame(height:25).contentShape(Rectangle())
                     }.buttonStyle(.plain).disabled(locked)

@@ -47,13 +47,19 @@ import UniformTypeIdentifiers
     @Published var audioName = ""
     @Published var subtitleName = ""
     private var audioGroup:AVMediaSelectionGroup?
-    private var subGroup:AVMediaSelectionGroup?
+    @Published var tiers:[VideoQuality] = []
+    @Published var qualityLimit:VideoQuality?
+    @Published var subtitleTracks:[SubtitleTrack] = []
+    @Published var externalIndex:Int?
+    @Published var subtitleDelay = 0.0
+    var subGroup:AVMediaSelectionGroup?
     private var tick:Timer?
     private var lastSave = -1.0
     private var lastTime = 0.0
     private var lastMovement = Date()
     private var startPosition = 0.0
     private var seekPending = false
+    private var seekID = 0
     private var finished = false
     private var loadTask: Task<Void,Never>?
     private var dmTask: Task<Void,Never>?
@@ -111,19 +117,37 @@ import UniformTypeIdentifiers
                 }
                 RunLoop.main.add(tick!,forMode:.common)
                 if startPosition < 1 && playing {player.playImmediately(atRate:Float(speed))}
+                if url.pathExtension.lowercased() == "m3u8" {
+                    tiers = await VideoQuality.variants(in:asset)
+                    if let previous = qualityLimit {
+                        qualityLimit = tiers.first(where:{$0.id == previous.id})
+                        qualityLimit?.apply(to:item)
+                    }
+                }
+                try Task.checkCancellation()
                 audioGroup = try? await asset.loadMediaSelectionGroup(for:.audible)
                 subGroup = try? await asset.loadMediaSelectionGroup(for:.legible)
+                try Task.checkCancellation()
                 audioOptions = audioGroup?.options ?? []
                 subtitleOptions = subGroup?.options ?? []
-                if let g = audioGroup {audioName = item.currentMediaSelection.selectedMediaOption(in:g)?.displayName ?? ""}
+                if let g = audioGroup {
+                    if let saved = store?.audioPreference[card.key],let option = audioOptions.first(where:{$0.displayName == saved}) {
+                        selectTrack(option,audio:true)
+                    } else {audioName = item.currentMediaSelection.selectedMediaOption(in:g)?.displayName ?? ""}
+                }
+                if externalIndex != nil {selectExternal(externalIndex);return}
                 if let g = subGroup {subtitleName = item.currentMediaSelection.selectedMediaOption(in:g)?.displayName ?? ""}
             } catch {if !Task.isCancelled {fail(error.localizedDescription)}}
         }
     }
     func selectTrack(_ option:AVMediaSelectionOption?, audio:Bool) {
+        if !audio {externalIndex = nil;subtitleName = ""}
         guard let group = audio ? audioGroup : subGroup else {return}
         player.currentItem?.select(option,in:group)
-        if audio {audioName = option?.displayName ?? ""} else {subtitleName = option?.displayName ?? ""}
+        if audio {
+            audioName = option?.displayName ?? ""
+            store?.audioPreference[card.key] = option?.displayName
+        } else {subtitleName = option?.displayName ?? ""}
     }
     private func sample() {
         guard let item = player.currentItem,error.isEmpty else {return}
@@ -177,10 +201,12 @@ import UniformTypeIdentifiers
         position = t
         lastMovement = Date()
         seekPending = true
+        seekID &+= 1
+        let request = seekID
         let tolerance = exact ? CMTime.zero : CMTime(seconds:0.3,preferredTimescale:600)
         player.seek(to:CMTime(seconds:t,preferredTimescale:600),toleranceBefore:tolerance,toleranceAfter:tolerance) { [weak self] success in
             Task { @MainActor in
-                guard let self, self.player.currentItem != nil else {return}
+                guard let self, self.player.currentItem != nil, request == self.seekID else {return}
                 self.seekPending = false
                 if success && self.playing {self.player.playImmediately(atRate:Float(self.speed))}
             }
@@ -214,6 +240,7 @@ import UniformTypeIdentifiers
     func fail(_ message:String) {
         error = message;waiting = false;playing = false;player.pause()
         tick?.invalidate();tick = nil
+        if let store,store.playback === self {store.invalidateHD(source,index)}
         if let store,store.playback === self,store.autoPick,!store.fallback.isEmpty {
             let next = store.fallback.removeFirst()
             store.toast("当前线路失败，已切换到"+next.source.provider)
@@ -291,18 +318,22 @@ import UniformTypeIdentifiers
             } catch {dmFailed(error)}
         }
     }
+    #if os(macOS)
     func pickDM() {
         let p = NSOpenPanel()
         p.title = "导入弹幕文件"
         p.allowedContentTypes = [.xml,.json]
         if p.runModal() == .OK,let url = p.url {readDM(url,copy:true)}
     }
+    #endif
     func readDM(_ url:URL,copy:Bool) {
         dmTask?.cancel();dmBusy = true;dmMessage = "读取本地弹幕…"
         let dest = cachedURL
         dmTask = Task {
             do {
                 let work = Task.detached(priority:.userInitiated) {() throws -> [Bullet] in
+                    let access = url.startAccessingSecurityScopedResource()
+                    defer {if access {url.stopAccessingSecurityScopedResource()}}
                     let file = try FileHandle(forReadingFrom:url)
                     defer {try? file.close()}
                     let data = try file.read(upToCount:32*1024*1024+1) ?? Data()

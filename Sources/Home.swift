@@ -215,30 +215,104 @@ struct BrowserPage: View {
     func category(_ s:String) -> some View {Text(s).label(12,.medium,.sub).frame(width:42,height:26,alignment:.leading)}
 }
 struct WeekPage: View {
-    @EnvironmentObject var app:Store
-    let columns:Int
+    @EnvironmentObject var app: Store
+    let columns: Int
+    private var today: Int { app.days.firstIndex(where: \.today) ?? 0 }
+    private var upcoming: Bool { app.selectedDay >= today }
+
     var body: some View {
         BlockTitle(title:"每周放送") {
-            Text("最近 7 天 · 哔哩哔哩").label(12,.regular,.faint)
-            IconTap(icon:"arrow.clockwise",help:"刷新"){app.fetchWeek()}
+            if today > 0 {
+                Chip(name:"往期回顾", on:!upcoming) { app.selectedDay = today - 1 }
+                Chip(name:"今天及以后", on:upcoming) { app.selectedDay = today }
+            }
+            Text("哔哩哔哩 · 本地时间").label(12,.regular,.faint)
+            if app.weekLoading {
+                ProgressView().controlSize(.small).frame(width:32,height:32)
+            } else {
+                IconTap(icon:"arrow.clockwise",help:"刷新放送表") { app.fetchWeek() }
+            }
         }
-        if app.days.isEmpty {StateHint(icon:app.weekError.isEmpty ? "" : "wifi.exclamationmark",title:app.weekError.isEmpty ? "正在加载放送表…" : app.weekError)}
-        else {
+        .task {
+            // Refresh only while this page is visible. The clock runs locally.
+            app.fetchWeek()
+            while !Task.isCancelled {
+                do { try await Task.sleep(nanoseconds: 300_000_000_000) } catch { return }
+                app.fetchWeek()
+            }
+        }
+        if app.days.isEmpty {
+            StateHint(icon:app.weekError.isEmpty ? "" : "wifi.exclamationmark",title:app.weekError.isEmpty ? "正在加载放送表…" : app.weekError)
+        } else {
+            if !app.weekError.isEmpty {
+                Text("放送表刷新失败，仍显示上次的排期").label(12,.medium,.sub)
+            }
+            if upcoming {
+                NextRelease(days:app.days)
+            }
             HStack(spacing:10) {
-                ForEach(Array(app.days.enumerated()),id:\.offset){i,d in
+                ForEach(upcoming ? today..<app.days.count : 0..<today, id:\.self) { i in
+                    let day = app.days[i]
                     let on = app.selectedDay == i
-                    Button {app.selectedDay = i} label:{
-                        VStack(spacing:6) {
-                            Text(d.today ? "今天":"周"+(["日","一","二","三","四","五","六"][abs(d.weekday % 7)])).label(15,.semibold,on ? .white : .ink)
-                            Text(d.date).label(12,.regular,on ? .white : .sub)
-                        }.frame(maxWidth:.infinity).frame(height:65).tile(on ? .pinky : .panel,12)
+                    Button { app.selectedDay = i } label:{
+                        VStack(spacing:5) {
+                            Text(day.today ? "今天" : "周" + ["日","一","二","三","四","五","六"][day.weekday % 7]).label(14,.semibold,on ? .white : .ink)
+                            Text(day.date).label(12,.regular,on ? .white : .sub)
+                        }.frame(maxWidth:.infinity).frame(height:58).tile(on ? .pinky : .panel,12)
                     }.buttonStyle(HoverButton())
                 }
             }
             if app.days.indices.contains(app.selectedDay) {
-                let shows = app.days[app.selectedDay].shows
-                if shows.isEmpty {StateHint(icon:"calendar",title:"当天暂无更新")}
-                else {GridItems(cards:shows,columns:columns)}
+                let events = app.days[app.selectedDay].events
+                if events.isEmpty { StateHint(icon:"calendar",title:"当天暂无排期") }
+                else {
+                    LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:17,alignment:.top),count:columns),spacing:23) {
+                        ForEach(events) { event in
+                            if event.countdown(at:Date()) != nil {
+                                TimelineView(.periodic(from:.now, by:1)) { context in
+                                    poster(event, at:context.date)
+                                }
+                            } else { poster(event, at:Date()) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func poster(_ event: Airing, at now: Date) -> some View {
+        let caption = [event.delayed ? "" : event.time, event.status(at:now)].filter { !$0.isEmpty }.joined(separator:" · ")
+        return Poster(card:event.card, caption:caption, badge:event.countdown(at:now) ?? "")
+    }
+}
+
+private struct NextRelease: View {
+    @EnvironmentObject var app: Store
+    let days: [DayList]
+
+    var body: some View {
+        TimelineView(.periodic(from:.now, by:1)) { context in
+            if let event = Airing.next(in:days, at:context.date),
+               let date = event.date, let countdown = event.countdown(at:context.date) {
+                Button { app.open(event.card) } label:{
+                    HStack(spacing:15) {
+                        Art(url:event.card.cover).frame(width:44,height:60).round(7)
+                        VStack(alignment:.leading,spacing:7) {
+                            HStack(spacing:8) {
+                                Text("即将更新").label(12,.semibold,.roseText)
+                                Text(date,format:.dateTime.month(.twoDigits).day(.twoDigits))
+                                Text(event.time)
+                            }.label(12,.medium,.sub)
+                            Text([event.card.title,event.card.note].filter { !$0.isEmpty }.joined(separator:" · "))
+                                .label(17,.bold).lineLimit(1)
+                        }
+                        Spacer()
+                        Image(systemName:"timer").label(19,.semibold,.roseText)
+                        Text(countdown).font(.system(size:26,weight:.bold,design:.rounded))
+                            .monospacedDigit().foregroundColor(.roseText).fixedSize()
+                        Image(systemName:"chevron.right").label(12,.semibold,.roseText)
+                    }.padding(.vertical,12).padding(.horizontal,17).tile(.roseBG,14)
+                }.buttonStyle(HoverButton()).help("查看番剧详情")
             }
         }
     }

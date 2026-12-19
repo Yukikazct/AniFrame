@@ -1,12 +1,20 @@
 import SwiftUI
+#if os(iOS)
+import UIKit
+typealias BulletHost = UIView
+typealias BulletRepresentable = UIViewRepresentable
+#else
 import AppKit
+typealias BulletHost = NSView
+typealias BulletRepresentable = NSViewRepresentable
+#endif
 import AVFoundation
 import QuartzCore
 import CoreText
 
 /// Expects bullets in ascending time order. Recreate with .id(trackID) on track changes.
 /// A single Core Animation timeline follows the video clock, including pause and playback speed.
-struct BulletOverlay: NSViewRepresentable {
+struct BulletOverlay: BulletRepresentable {
     let bullets: [Bullet]
     let player: AVPlayer
     let opacity: Double
@@ -15,11 +23,17 @@ struct BulletOverlay: NSViewRepresentable {
     let delay: Double
     let density: Double
 
+    #if os(iOS)
+    func makeUIView(context: Context) -> Surface { Surface(frame: .zero) }
+    func updateUIView(_ view: Surface, context: Context) { view.update(self) }
+    static func dismantleUIView(_ view: Surface, coordinator: ()) { view.detach() }
+    #else
     func makeNSView(context: Context) -> Surface { Surface(frame: .zero) }
     func updateNSView(_ view: Surface, context: Context) { view.update(self) }
     static func dismantleNSView(_ view: Surface, coordinator: ()) { view.detach() }
+    #endif
 
-    final class Surface: NSView {
+    final class Surface: BulletHost {
         private struct Style: Equatable {
             let size: Double
             let area: Double
@@ -54,15 +68,27 @@ struct BulletOverlay: NSViewRepresentable {
         private var lanes: [Lane] = []
         private var onScreen: [(layer: CALayer, end: Double)] = []
 
-        override init(frame: NSRect) {
+        override init(frame: CGRect) {
             super.init(frame: frame)
-            wantsLayer = true
             container.masksToBounds = true
+            #if os(iOS)
+            isOpaque = false
+            isUserInteractionEnabled = false
+            layer.addSublayer(container)
+            #else
+            wantsLayer = true
             layer?.addSublayer(container)
+            #endif
             container.addSublayer(sync)
         }
 
         required init?(coder: NSCoder) { nil }
+        #if os(iOS)
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            refresh()
+        }
+        #else
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
         override var isOpaque: Bool { false }
 
@@ -76,6 +102,7 @@ struct BulletOverlay: NSViewRepresentable {
             lastTime = nil
             refresh()
         }
+        #endif
 
         func update(_ config: BulletOverlay) {
             let next = Style(size: min(36, max(14, config.fontSize)),
@@ -209,10 +236,17 @@ struct BulletOverlay: NSViewRepresentable {
             else { candidates = Array(lanes.indices) }
             guard let row = candidates.first(where: { lanes[$0].available(at: start, direction: direction) }) else { return }
 
-            let color = NSColor(srgbRed: Double((b.color >> 16) & 255) / 255,
-                                green: Double((b.color >> 8) & 255) / 255,
-                                blue: Double(b.color & 255) / 255, alpha: 1)
+            let red = CGFloat((b.color >> 16) & 255) / 255
+            let green = CGFloat((b.color >> 8) & 255) / 255
+            let blue = CGFloat(b.color & 255) / 255
+            let color = CGColor(red: red, green: green, blue: blue, alpha: 1)
+            #if os(iOS)
+            let font = UIFont.systemFont(ofSize: style.size, weight: .bold)
+            let scale = max(1, traitCollection.displayScale)
+            #else
             let font = NSFont.systemFont(ofSize: style.size, weight: .bold)
+            let scale = window?.backingScaleFactor ?? 2
+            #endif
             let text = b.text.components(separatedBy: .newlines).joined(separator: " ")
             let attributes: [NSAttributedString.Key: Any] = [
                 .font: font, NSAttributedString.Key(kCTForegroundColorFromContextAttributeName as String): true
@@ -235,7 +269,6 @@ struct BulletOverlay: NSViewRepresentable {
 
             // Draw the contour first, then fill the glyphs. Applying a centered
             // stroke to Chinese glyphs can otherwise obscure small interior details.
-            let scale = window?.backingScaleFactor ?? 2
             let format = CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.premultipliedFirst.rawValue
             guard let image = CGContext(data: nil, width: Int(width * scale), height: Int(spacing * scale),
                                         bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
@@ -246,10 +279,10 @@ struct BulletOverlay: NSViewRepresentable {
             image.setTextDrawingMode(.stroke)
             image.setLineJoin(.round)
             image.setLineWidth(max(1.6, style.size * 0.10))
-            image.setStrokeColor(CGColor(gray: color.brightnessComponent < 0.35 ? 1 : 0, alpha: 0.86))
+            image.setStrokeColor(CGColor(gray: max(red, green, blue) < 0.35 ? 1 : 0, alpha: 0.86))
             CTLineDraw(line, image)
             image.setTextDrawingMode(.fill)
-            image.setFillColor(color.cgColor)
+            image.setFillColor(color)
             image.textPosition = origin
             CTLineDraw(line, image)
             let label = CALayer()
@@ -257,7 +290,11 @@ struct BulletOverlay: NSViewRepresentable {
             label.contents = image.makeImage()
             label.bounds = CGRect(x: 0, y: 0, width: width, height: spacing)
             let top = 8 + spacing * (Double(row) + 0.5)
+            #if os(iOS)
+            label.position = CGPoint(x: bounds.midX, y: top)
+            #else
             label.position = CGPoint(x: bounds.midX, y: bounds.height - top)
+            #endif
             label.opacity = 0
             sync.addSublayer(label)
 

@@ -223,6 +223,10 @@ struct IntegrationTests {
         await run("分类索引、最低分与翻页") { try catalog(); return "" }
         await run("本地 XML、JSON 弹幕和 CID 选择") { try await comments(); return "" }
         await run("追番、评分、续播及本地弹幕存档") { try library(); return "" }
+        await run("放送表与倒计时") { try AiringChecks.run() }
+        await run("独立字幕与时间轴") { try SubtitleChecks.run() }
+        await run("配音匹配与播放选项") { try MediaChecks.run() }
+        await run("同季线路缓存") { try QualityCacheChecks.run() }
         await run("自动清晰度优选") { try await QualityPickerChecks.run() }
         await run("只跳过明确标注的广告") {
             let zero = Date(timeIntervalSince1970:100)

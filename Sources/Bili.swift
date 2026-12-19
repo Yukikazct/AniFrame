@@ -191,7 +191,8 @@ enum Bili {
                           image: cover(data["cover"]), year: String(date.prefix(4)), category: category,
                           remarks: note, summary: data["evaluate"] as? String ?? "", episodes: episodes,
                           score: rating?["score"] as? Double, votes: rating?["count"] as? Int,
-                          tags: data["styles"] as? [String] ?? [])
+                          tags: data["styles"] as? [String] ?? [],
+                          relatedSeasons: (data["seasons"] as? [Object])?.compactMap{$0["season_id"] as? Int64})
     }
 
     // 仅在用户明确粘贴 BV 号或视频地址时获取普通投稿，不把剪辑和解说混入番剧结果。

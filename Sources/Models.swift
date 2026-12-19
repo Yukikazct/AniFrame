@@ -55,6 +55,7 @@ struct ShowSource: Identifiable, Hashable, Sendable, Codable {
     var score: Double? = nil
     var votes: Int? = nil
     var tags: [String] = []
+    var relatedSeasons:[Int64]? = nil
     var sid: Int64? { id.hasPrefix("bili:ss") ? Int64(id.dropFirst(7)) : nil }
     var local: Bool { id.hasPrefix("file:") || id.hasPrefix("link:") }
     var caption: String {
@@ -63,7 +64,7 @@ struct ShowSource: Identifiable, Hashable, Sendable, Codable {
         return line + "\(episodes.count) 集"
     }
     var card: Card {
-        Card(sid: sid, title: title, cover: image, summary: summary, year: year, tags: tags, note: episodes.count > 1 ? "\(episodes.count) 集" : remarks, score: score, votes: votes, special: local || category == "公开视频" ? id : nil)
+        Card(sid: sid, title: title, cover: image, summary: summary, year: year, tags: tags, note: episodes.count > 1 ? "\(episodes.count) 集" : remarks, score: score, votes: votes, special: local || category == "公开视频" ? id : nil, relatedSeasons:relatedSeasons)
     }
     func index(matching old: Episode?, fallback: Int) -> Int? {
         guard let old else {return episodes.indices.contains(fallback) ? fallback : nil}
@@ -135,6 +136,7 @@ struct Card: Codable, Hashable, Identifiable, Sendable {
     var score: Double? = nil
     var votes: Int? = nil
     var special: String? = nil
+    var relatedSeasons:[Int64]? = nil
     var id: String {special ?? sid.map { "ss\($0)" } ?? title.key }
     var key: String {special ?? title.key}
     var genres: [String] {tags.filter { !["漫画改","小说改","游戏改","声控","原创"].contains($0) }}
@@ -142,6 +144,7 @@ struct Card: Codable, Hashable, Identifiable, Sendable {
     func filled(using other: Card) -> Card {
         var out = self
         if out.sid == nil {out.sid = other.sid}
+        if out.relatedSeasons == nil {out.relatedSeasons = other.relatedSeasons}
         if out.cover.isEmpty {out.cover = other.cover}
         if out.wide.isEmpty {out.wide = other.wide}
         if out.tags.isEmpty {out.tags = other.tags}

@@ -167,7 +167,7 @@ struct SettingsPage:View {
                     Spacer()
                     Picker("",selection:$appearance){Text("跟随系统").tag(0);Text("浅色").tag(1);Text("深色").tag(2)}.labelsHidden().pickerStyle(.segmented).frame(width:240)
                 }
-                row("优先最高画质","选集后静音试播多条线路，优先选择能出画面的高清线路。会额外耗费流量。",$autoHD)
+                row("优先最高画质","打开详情时后台检测各线路，同季复用 12 小时。检测会额外消耗流量。",$autoHD)
                 row("仅跳过明确标注的广告","只处理片源明确标为广告且起止时间可核对的 HLS 片段。其余内容保持原样。",$skipMarkedAds)
                 row("自动播放下一集","当前集播放结束后继续下一集。",$autoNext)
                 row("显示弹幕","播放中可以随时关闭，调整字号、密度和时间偏移。",$showDM)

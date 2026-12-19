@@ -21,3 +21,11 @@ FanYu-art/
 .env.*
 *.p12
 *.mobileprovision
+
+# Xcode products and local credentials
+*.ipa
+*.xcarchive/
+*.cer
+*.p8
+*.provisionprofile
+*.xcuserdatad/

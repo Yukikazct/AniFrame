@@ -12,13 +12,6 @@ struct IndexFilter: Equatable, Hashable {
     static let sorts = [(3,"追番最多"),(4,"评分最高"),(0,"最近更新"),(5,"最新开播"),(2,"播放最多")]
     static var thisYear: Int {Calendar(identifier:.gregorian).component(.year,from:Date())}
 }
-struct DayList: Identifiable {
-    let id: Int
-    let weekday: Int
-    let date: String
-    let today: Bool
-    let shows: [Card]
-}
 enum Catalog {
     private typealias Row = [String:Any]
     static let selection: [Card] = {
@@ -68,19 +61,7 @@ enum Catalog {
         return (cards, (data["has_next"] as? Int ?? 0) == 1 && !(f.sort == 4 && f.minScore > 0 && rows.count > cards.count))
     }
     static func week() async throws -> [DayList] {
-        let root = try await fetch("pgc/web/timeline",["types":"1,4","before":"6","after":"0"])
-        guard let data = root["result"] as? [Row] else {throw ErrorType.missing}
-        var days = [DayList]()
-        for day in data {
-            guard let stamp = day["date_ts"] as? Int,let wd = day["day_of_week"] as? Int,let date = day["date"] as? String,let eps = day["episodes"] as? [Row] else {continue}
-            var seen = Set<Int64>()
-            let cards = eps.compactMap { row -> Card? in
-                guard let id = row["season_id"] as? Int64, let title = row["title"] as? String,seen.insert(id).inserted else {return nil}
-                return Card(sid:id,title:title,cover:(row["cover"] as? String ?? "").https,wide:(row["ep_cover"] as? String ?? "").https,subtitle:row["pub_time"] as? String ?? "",note:row["pub_index"] as? String ?? "")
-            }
-            days.append(DayList(id:stamp,weekday:wd,date:date,today:Calendar.current.isDateInToday(Date(timeIntervalSince1970:Double(stamp))),shows:cards))
-        }
-        guard !days.isEmpty else {throw ErrorType.missing}
-        return days
+        let root = try await fetch("pgc/web/timeline",["types":"1,4","before":"6","after":"7"])
+        return try parseWeek(root)
     }
 }

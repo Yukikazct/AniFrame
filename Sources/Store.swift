@@ -94,22 +94,45 @@ struct SiteResponse: Identifiable {
     var finished = false
 }
 @MainActor final class Store: ObservableObject {
-    @Published var autoPick = true
+    @Published var autoPick = true {
+        didSet {
+            if autoPick != oldValue {
+                if autoPick {preloadHD()} else {cancelHD()}
+            }
+        }
+    }
     @Published var checking = false
     @Published var checkingTitle = ""
     @Published var candidates: [StreamCandidate] = []
     @Published var checks: [String:StreamCheck] = [:]
     var qualityTask: Task<Void,Never>?
     var fallback: [StreamCandidate] = []
-    var qualityCache: [String:(Date,[StreamCheck])] = [:]
-    @Published var page: Page = .home
+    var qualityCache = QualityCache()
+    var qualityPreload: Task<Void,Never>?
+    weak var qualityPaused: Playback?
+    var qualityResume: Double?
+    @Published var page: Page = .home {
+        didSet {if page != .detail {cancelHD()}}
+    }
     @Published var path: [Page] = []
+    @Published var voiceBusy = false
+    var voiceTask:Task<Void,Never>?
+    var voiceQuery = ""
+    var audioPreference:[String:String] = [:]
     @Published var text = ""
     @Published var term = ""
     @Published var lib = LibraryDisk.load()
     @Published var responses: [SiteResponse] = []
     @Published var groups: [Group] = []
-    @Published var target: Card?
+    @Published var target: Card? {
+        didSet {
+            if oldValue?.key != target?.key || oldValue?.id != target?.id {
+                cancelHD()
+                candidates = []; checks = [:]
+                preloadHD()
+            }
+        }
+    }
     @Published var chosen = ""
     @Published var rating: Card?
     @Published var notice = ""
@@ -121,6 +144,7 @@ struct SiteResponse: Identifiable {
     @Published var indexPage = 0
     @Published var days: [DayList] = []
     @Published var weekError = ""
+    @Published private(set) var weekLoading = false
     @Published var playback: Playback?
     @Published var focusSearch = 0
     @Published var selectedDay = -1
@@ -229,11 +253,17 @@ struct SiteResponse: Identifiable {
         }
     }
     func fetchWeek() {
+        guard !weekLoading else {return}
+        weekLoading = true
         weekError = ""
         Task {
+            defer {weekLoading = false}
             do {
-                days = try await Catalog.week()
-                selectedDay = days.firstIndex(where:{$0.today}) ?? max(0,days.count-1)
+                let updated = try await Catalog.week()
+                let selected = days.indices.contains(selectedDay) ? days[selectedDay] : nil
+                let keep = selected?.today == false ? selected?.id : nil
+                days = updated
+                selectedDay = updated.firstIndex(where:{$0.id == keep}) ?? updated.firstIndex(where:{$0.today}) ?? 0
             } catch {weekError = error.localizedDescription}
         }
     }
@@ -298,6 +328,7 @@ struct SiteResponse: Identifiable {
         start(query)
     }
     func open(_ candidate:Card, resume:Bool = false) {
+        cancelHD()
         autoPick = UserDefaults.standard.object(forKey:"autoHD") as? Bool != false
         candidates = []; checks = [:]
         let local = lib.locals[candidate.key] ?? lib.history[candidate.key]?.local
@@ -318,6 +349,7 @@ struct SiteResponse: Identifiable {
     }
     private func start(_ q:String,sid:Int64? = nil) {
         searchTask?.cancel()
+        resetVoices()
         previousSearchSites = searchSites
         term = q
         groups = []
@@ -362,7 +394,7 @@ struct SiteResponse: Identifiable {
             }
         }
     }
-    private func combine() {
+    func combine() {
         let sets = Group.merged(responses.flatMap(\.shows))
         let key = term.key
         func rank(_ x:Group) -> Int {
@@ -382,7 +414,7 @@ struct SiteResponse: Identifiable {
         if replayWhenReady && !choices.isEmpty {
             replayWhenReady = false
             playDefault()
-        }
+        } else if !busy {preloadHD()}
     }
     func choose(_ src:ShowSource) {
         guard let card else {return}
@@ -392,6 +424,7 @@ struct SiteResponse: Identifiable {
         lib.preferences[card.key] = src.id
         save()
     }
+    #if os(macOS)
     func pickFile() {
         let panel = NSOpenPanel()
         panel.title = "打开本地视频"
@@ -401,6 +434,7 @@ struct SiteResponse: Identifiable {
         let files = panel.urls.sorted{$0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending}
         openFiles(files)
     }
+    #endif
     func openFiles(_ files:[URL]) {
         guard let first = files.first else {return}
         let title = files.count == 1 ? first.deletingPathExtension().lastPathComponent : first.deletingLastPathComponent().lastPathComponent
@@ -412,6 +446,7 @@ struct SiteResponse: Identifiable {
     }
     func setLocal(_ src:ShowSource) {
         searchTask?.cancel()
+        resetVoices()
         localOnly = src
         autoPick = false
         term = src.title
@@ -451,7 +486,7 @@ struct SiteResponse: Identifiable {
         if let n = episode.number {return "\(title)/ep\(n)"}
         return "\(title)/extra:\(episode.extraName)"
     }
-    private func nextEpisode(_ source:ShowSource,after ep:Episode,index:Int) -> StreamCandidate? {
+    func nextEpisode(_ source:ShowSource,after ep:Episode,index:Int) -> StreamCandidate? {
         let base = autoPick ? (selected ?? source) : source
         guard let i = base.index(matching:ep,fallback:index),base.episodes.indices.contains(i+1) else {return nil}
         let next = base.episodes[i+1]
@@ -484,15 +519,29 @@ struct SiteResponse: Identifiable {
         guard let card,src.episodes.indices.contains(index) else {return}
         let ep = src.episodes[index]
         if ep.locked {
-            if let url = URL(string:ep.url) {NSWorkspace.shared.open(url)}
+            if let url = URL(string:ep.url) {
+                #if os(macOS)
+                NSWorkspace.shared.open(url)
+                #else
+                UIApplication.shared.open(url)
+                #endif
+            }
             return
         }
         let last = preferred
         let matches = last.map{src.index(matching:$0.episode,fallback:$0.index) == index} ?? false
         let start = position ?? (matches ? last?.resume ?? 0 : 0)
-        if let playback {playback.stop()}
+        let old = playback
+        old?.stop()
         chosen = src.id
         let p = Playback(store:self,card:card,source:src,index:index)
+        if let old, src.index(matching:old.ep,fallback:old.index) == index,
+           old.card.key == card.key || old.card.isVoiceVersion(of:card) {
+            p.inheritSettings(from:old)
+        }
+        if let old,old.source.id == src.id,URL(string:ep.url)?.pathExtension.lowercased() == "m3u8" {
+            p.qualityLimit = old.qualityLimit
+        }
         playback = p
         p.start(at:start)
     }

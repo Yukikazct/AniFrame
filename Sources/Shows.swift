@@ -52,6 +52,7 @@ struct DetailPage:View {
     @State private var full = false
     @State private var chunk = 0
     @State private var showProblem = false
+    @State private var voicePanel = false
     @State private var seekEpisode = ""
     var body:some View {
         if let card = app.card {
@@ -97,6 +98,13 @@ struct DetailPage:View {
                     Text("播放来源").label(17,.bold)
                     if app.busy {ProgressView().controlSize(.small)}
                     Spacer()
+                    if let current = app.selected,!current.local,current.category != "公开视频" {
+                        Button {voicePanel.toggle()} label:{
+                            Label(app.voices.count > 1 ? "配音 · "+card.voice : "配音版本",systemImage:"waveform").label(12,.medium,.roseText)
+                        }.buttonStyle(HoverButton()).popover(isPresented:$voicePanel){
+                            VoiceList{voicePanel = false}.environmentObject(app).padding(17).frame(width:320)
+                        }
+                    }
                     if !app.responses.isEmpty {
                         Button {showProblem.toggle()} label:{Label("来源状态",systemImage:"info.circle").label(12,.regular,.sub)}.buttonStyle(HoverButton())
                             .popover(isPresented:$showProblem) {
@@ -121,10 +129,12 @@ struct DetailPage:View {
                     ScrollView(.horizontal,showsIndicators:false) {
                         HStack(spacing:10) {
                             if !src.local {
-                                SourceButton(title:"自动 · 最高画质",note:"试播后优先高清",selected:app.autoPick,auto:true){app.autoPick = true}
+                                SourceButton(title:"自动 · 最高画质",note:"同季复用检测结果",selected:app.autoPick,auto:true){app.autoPick = true}
                             }
                             ForEach(app.choices) {s in
-                                SourceButton(title:s.provider,note:s.caption,selected:(!app.autoPick || src.local) && src.id == s.id){app.choose(s)}
+                                let quality = app.checks[s.id]
+                                let hint = quality?.success == true ? "约 "+String(quality?.height ?? 0)+"P · "+s.caption : s.caption
+                                SourceButton(title:s.provider,note:hint,selected:(!app.autoPick || src.local) && src.id == s.id){app.choose(s)}
                             }
                         }
                     }

@@ -1,5 +1,18 @@
 import SwiftUI
 
+/// Attach only to blank header spacers. AppKit handles moving and edge resizing.
+struct WindowDragArea: NSViewRepresentable {
+    final class Surface: NSView {
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+        override func mouseDown(with event: NSEvent) {
+            guard let window, !window.styleMask.contains(.fullScreen) else { return }
+            window.performDrag(with: event)
+        }
+    }
+    func makeNSView(context: Context) -> Surface { Surface() }
+    func updateNSView(_ view: Surface, context: Context) {}
+}
+
 struct Root:View {
     @EnvironmentObject var app:Store
     @AppStorage("appearance") var mode = 0
@@ -47,13 +60,14 @@ struct Root:View {
             if dropping {
                 ZStack {
                     Color.surface.opacity(0.93)
-                    StateHint(icon:"film.stack",title:"松开以播放本地视频",detail:"MP4、MOV、M4V 等系统支持的格式")
+                    StateHint(icon:"film.stack",title:app.playback == nil ? "松开以播放本地视频" : "松开以导入字幕、弹幕或播放视频",
+                              detail:app.playback == nil ? "MP4、MOV、M4V 等系统支持的格式" : "字幕 SRT、VTT、ASS、SSA · 弹幕 XML、JSON")
                 }.padding(12).overlay(RoundedRectangle(cornerRadius:15).stroke(Color.pinky,style:StrokeStyle(lineWidth:2,dash:[6,6])).padding(12))
             }
         }
-        .overlay(alignment:.bottom) {
+        .overlay(alignment:app.playback == nil ? .bottom : .top) {
             if !app.notice.isEmpty {
-                Text(app.notice).label(13,.medium,.white).padding(.vertical,10).padding(.horizontal,18).tile(.black.opacity(0.82),20).padding(.bottom,36).allowsHitTesting(false)
+                Text(app.notice).label(13,.medium,.white).padding(.vertical,10).padding(.horizontal,18).tile(.black.opacity(0.82),20).padding(app.playback == nil ? .bottom : .top,app.playback == nil ? 36 : 66).allowsHitTesting(false)
             }
         }
         .onDrop(of:[.fileURL],isTargeted:$dropping) {items in
@@ -68,7 +82,10 @@ struct Root:View {
                     }
                     if let file,file.isFileURL {urls.append(file)}
                 }
-                if urls.count == 1,let first = urls.first,["xml","json"].contains(first.pathExtension.lowercased()) {
+                if urls.count == 1,let first = urls.first,["srt","vtt","ass","ssa"].contains(first.pathExtension.lowercased()) {
+                    if let p = app.playback {p.importSubtitle(first)}
+                    else {app.toast("请先播放视频，再拖入字幕文件")}
+                } else if urls.count == 1,let first = urls.first,["xml","json"].contains(first.pathExtension.lowercased()) {
                     if let p = app.playback {p.readDM(first,copy:true);app.toast("正在导入弹幕")}
                     else {app.toast("请先播放视频，再拖入弹幕文件")}
                 } else {app.openFiles(urls.sorted{$0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending})}
@@ -165,7 +182,7 @@ struct TopBar:View {
                     }
             }.padding(.horizontal,13).frame(maxWidth:428).frame(height:38).background(Color.panel).clipShape(Capsule())
                 .overlay(Capsule().stroke(focus ? Color.pinky.opacity(0.55) : .clear,lineWidth:1))
-            Spacer()
+            Spacer().frame(minWidth:60,maxHeight:.infinity).background(WindowDragArea()).layoutPriority(-1)
             Button {app.pickFile()} label:{
                 HStack(spacing:6) {Image(systemName:"folder");Text("本地视频")}.label(13,.medium,.sub)
             }.buttonStyle(HoverButton()).help("打开本地视频 ⌘O")

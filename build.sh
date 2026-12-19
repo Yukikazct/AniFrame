@@ -15,7 +15,7 @@ if [ -f "$headers/bridging.modulemap" ] && [ -f "$headers/module.modulemap" ] &&
 fi
 mode="${1:-release}"
 if [[ "$mode" == "test" ]]; then
-    "$compiler" "${opts[@]}" -target "$arch-apple-macos13.0" Sources/{Models,Catalog,WebSources,Bili,Danmu,QualityPicker,AdMarkers}.swift Tests/{IntegrationTests,QualityPickerChecks}.swift -o "$build/tests"
+    "$compiler" "${opts[@]}" -D QA -target "$arch-apple-macos13.0" Sources/{Models,Catalog,Airing,WebSources,Bili,Danmu,QualityPicker,QualityCache,AdMarkers,Store,Playback,AutoQuality,Design,Artwork,MediaOptions,ExternalSubtitles,Voices}.swift Tests/{IntegrationTests,QualityPickerChecks,QualityCacheChecks,SubtitleChecks,AiringChecks,MediaChecks}.swift -o "$build/tests"
     shift
     exec "$build/tests" "$@"
 fi
@@ -26,7 +26,7 @@ if [[ "$mode" == "release" ]]; then
     archs=(arm64 x86_64)
 elif [[ "$mode" == "qa" ]]; then
     opts+=(-D QA)
-    extra+=("Tests/UI.swift")
+    extra+=("Tests/UI.swift" "Tests/WindowChecks.swift")
 elif [[ "$mode" != "debug" ]]; then
     echo 'Usage: ./build.sh [release|debug|qa|test [--online]]'
     exit 2
@@ -45,6 +45,18 @@ for cpu in "${archs[@]}"; do
 done
 xcrun lipo -create "${out[@]}" -output "$app/Contents/MacOS/AniFrame"
 chmod +x "$app/Contents/MacOS/AniFrame"
-codesign --force --sign - --timestamp=none "$app"
+# Prefer a valid distribution identity in release builds. A local build
+# works without an Apple developer account or keychain changes.
+identity="${ANIFRAME_SIGN_IDENTITY:-}"
+if [[ -z "$identity" && "$mode" == release ]]; then
+    identity="$(security find-identity -p codesigning -v | awk '/"Developer ID Application: / && !found {print $2; found=1}' || true)"
+fi
+if [[ -z "$identity" || "$identity" == "-" ]]; then
+    echo 'Local ad hoc signature'
+    codesign --force --sign - --timestamp=none "$app"
+else
+    echo 'Signing with the selected certificate'
+    codesign --force --options runtime --timestamp --sign "$identity" "$app"
+fi
 codesign --verify --deep --strict "$app"
 echo "$app"

@@ -23,6 +23,7 @@ import AVFoundation
     w.setContentSize(NSSize(width:1240,height:820));w.center()
     await pause(3)
     capture("home")
+    log("home drag region=\(WindowChecks.verify(w,playing:false))")
     app.navigate(.index)
     await pause(2)
     capture("index")
@@ -68,9 +69,17 @@ import AVFoundation
             }
         }
     }
+    log("player drag region=\(WindowChecks.verify(w,playing:true))")
+    log("scrub without moving window=\(await WindowChecks.scrub(w,player:p))")
     p.seek(122);await pause(4);p.toggle();log("seek \(p.position)")
     p.send("测试本地弹幕")
     await pause(0.6)
+    let sample = base.appendingPathComponent("test.srt")
+    try? Data("1\n00:00:00,000 --> 01:00:00,000\n外挂字幕 · 测试\n".utf8).write(to:sample)
+    p.importSubtitle(sample)
+    await pause(0.5)
+    log("sidecar=\(p.externalText)")
+    w.setContentSize(NSSize(width:960,height:640));await pause(0.6)
     capture("paused")
     app.stop()
     app.navigate(.history)

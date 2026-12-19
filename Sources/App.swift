@@ -25,7 +25,8 @@ import AppKit
         window.titleVisibility = .hidden
         window.isReleasedWhenClosed = false
         window.minSize = NSSize(width:960,height:640)
-        window.isMovableByWindowBackground = true
+        // The scrubber and sliders need all their drag events, even over empty tracks.
+        window.isMovableByWindowBackground = false
         window.backgroundColor = .windowBackgroundColor
         window.titlebarSeparatorStyle = .none
         window.delegate = self
