@@ -1,0 +1,23 @@
+# Swift / macOS builds
+.build/
+.swiftpm/
+DerivedData/
+*.app/
+*.dSYM/
+*.xcuserstate
+xcuserdata/
+.DS_Store
+._*
+*.zip
+*.dmg
+*.log
+
+# Local playback data and development settings
+library.json
+library-*.backup
+Tracks/
+FanYu-art/
+.env
+.env.*
+*.p12
+*.mobileprovision
