@@ -1,6 +1,19 @@
 # AniFrame · 番剧播放器
 
-Windows 10 / 11 x64 版本见 [Windows 构建说明](Windows/README.md) 和 [使用说明](Windows/使用说明.txt)。以下为原版 macOS 说明。
+## Windows 下载
+
+适用于 Windows 10 / 11 x64。两种版本都已包含运行环境，无需安装 Node.js。
+
+| 版本 | 下载 | 使用方法 |
+| --- | --- | --- |
+| 安装版 | [**下载 Windows 安装程序**](https://github.com/Yukikazct/AniFrame/releases/download/windows-v1.1.0/AniFrame-1.1.0-Windows-x64-Setup.exe) · 103 MiB | 双击运行，安装完成后从开始菜单打开 AniFrame。 |
+| 免安装版 | [下载 ZIP 压缩包](https://github.com/Yukikazct/AniFrame/releases/download/windows-v1.1.0/AniFrame-1.1.0-Windows-x64.zip) · 140 MiB | 完整解压后，双击文件夹内的 `AniFrame.exe`。 |
+
+当前版本为 **1.1.0**，尚未进行数字签名。可在 [发布页](https://github.com/Yukikazct/AniFrame/releases/tag/windows-v1.1.0) 查看 SHA-256 校验值。
+
+[Windows 使用说明](Windows/使用说明.txt) · [Windows 源码构建](Windows/README.md#构建)
+
+## macOS 版
 
 适用于 macOS 13 或更新版本，包含 Apple 芯片和 Intel 两种架构。双击「AniFrame.app」即可运行。可把它拖到「应用程序」文件夹。使用系统自带的 SwiftUI 和 AVFoundation，无需安装额外播放器或注册账号。
 
