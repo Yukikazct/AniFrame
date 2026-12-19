@@ -1,0 +1,24 @@
+.airing-switch{display:flex;align-items:center;gap:5px;margin-right:14px}
+.airing-spinner{width:18px;height:18px;border-width:2px;margin:7px}
+.airing-next{
+  display:flex;align-items:center;gap:15px;text-align:left;
+  width:100%;margin-top:14px;padding:12px 17px;border-radius:14px;
+  color:var(--rose);background:var(--soft)
+}
+.airing-next:hover{background:color-mix(in srgb,var(--soft),var(--pink) 8%)}
+.airing-next .photo{width:44px;height:60px;flex:none;border-radius:7px}
+.airing-title{display:grid;gap:6px;flex:1;min-width:0}
+.airing-title>span{font-size:12px;color:var(--sub)}
+.airing-title b{margin-right:10px;color:var(--rose)}
+.airing-title strong{font-size:17px;color:var(--ink)}
+.airing-next time{font-size:26px;font-weight:700;white-space:nowrap}
+.airing-posters .badge,.airing-next time{font-variant-numeric:tabular-nums}
+.week.airing-days{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:1fr;gap:10px}
+.week.airing-days button{padding:9px 0}
+.week.airing-days button:not(.active):hover{color:var(--rose);background:var(--soft)}
+.airing-posters .badge{font-size:12px;font-weight:600}
+@media(max-width:1100px){
+  .airing-next{gap:11px}
+  .airing-next time{font-size:22px}
+  .week.airing-days{gap:7px}
+}

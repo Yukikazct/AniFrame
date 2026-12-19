@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; img-src 'self' https: data:; style-src 'self' 'unsafe-inline'; media-src 'self' file: blob: https:; connect-src https:; worker-src blob: 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+  <title>AniFrame</title>
+  <link rel="stylesheet" href="app.css">
+  <link rel="stylesheet" href="airing.css">
+  <link rel="stylesheet" href="review.css">
+  <link rel="stylesheet" href="player.css">
+  <link rel="stylesheet" href="tracks.css">
+  <link rel="stylesheet" href="danmu.css">
+</head>
+<body>
+  <div id="shell">
+    <aside id="side"></aside>
+    <div id="workspace">
+      <header id="bar">
+        <button id="back" data-action="back" title="返回 (Alt + ←)"></button>
+        <form id="search">
+          <button id="find" title="搜索"></button>
+          <input id="term" aria-label="搜索" autocomplete="off" spellcheck="false" placeholder="搜索番剧名、BV 号或视频链接">
+          <kbd>Ctrl F</kbd>
+          <button type="button" id="recent" title="最近搜索" data-action="recent"></button>
+          <div class="popup" id="queries" hidden></div>
+        </form>
+        <div class="space"></div>
+        <button id="local" data-action="files" title="打开本地视频 (Ctrl + O)"></button>
+        <button id="favorites" data-action="go" data-v="collection"></button>
+      </header>
+      <main tabindex="-1"><div id="page"></div></main>
+    </div>
+  </div>
+  <div id="player" hidden></div>
+  <div id="drop" hidden>松开以播放视频或导入弹幕</div>
+  <div id="toast" role="status" hidden></div>
+  <dialog id="modal"></dialog>
+  <script src="../.generated/hls.min.js"></script>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

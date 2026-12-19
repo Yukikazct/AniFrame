@@ -1,0 +1,46 @@
+.rv { display: grid; gap: 20px; color: var(--ink); }
+.rv [hidden] { display: none; }
+.rv strong { font-size: 15px; font-weight: 650; }
+.rv-header .photo { height: 66px; width: 50px; border-radius: 8px; flex: none; background: var(--panel); }
+.rv-header .space { min-width: 0; }
+.rv-header strong { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 17px; }
+.rv-header small { display: flex; gap: 7px; align-items: center; color: var(--sub); margin-top: 6px; font-size: 12px; }
+.rv .rv-close { padding: 7px; border-radius: 50%; display: grid; place-items: center; align-self: start; color: var(--sub); }
+.rv-close:hover { background: var(--panel); }
+.rv-status { margin-top: 11px; display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
+.rv-status button, .rv-mode button {
+  background: var(--panel);
+  font-size: 13px;
+  border-radius: 9px;
+  padding: 8px 3px;
+  color: var(--sub);
+}
+.rv-status button:hover, .rv-mode button:hover, .rv .rv-clear:hover, .rv .rv-cancel:hover { color: var(--rose); }
+.rv-status button[aria-pressed=true] { color: var(--rose); font-weight: 600; background: var(--soft); }
+.rv-mode { padding: 3px; border-radius: 10px; background: var(--panel); display: flex; }
+.rv-mode button { padding: 5px 12px; border-radius: 7px; font-size: 12px; }
+.rv-mode button[aria-pressed=true] { background: var(--bg); box-shadow: 0 1px 4px #0001; font-weight: 600; color: var(--ink); }
+.rv-rating output { font-variant-numeric: tabular-nums; color: #f79f29; font-size: 16px; font-weight: 650; }
+.rv-direct { margin-top: 9px; justify-content: space-between; }
+.rv-stars { display: flex; }
+.rv-stars button { padding: 5px 4px; color: color-mix(in srgb, var(--sub), transparent 45%); display: grid; place-items: center; }
+.rv-stars .rv-filled { color: #fbaa36; }
+.rv-filled svg { fill: currentColor; }
+.rv-parts { display: grid; gap: 9px; margin-top: 12px; font-size: 13px; color: var(--sub); }
+.rv-parts input { flex: 1; accent-color: var(--pink); cursor: pointer; }
+.rv-parts label output { font-size: 14px; color: var(--ink); width: 26px; text-align: right; }
+.rv textarea {
+  background: var(--panel);
+  border: 1px solid transparent;
+  border-radius: 11px;
+  padding: 10px 12px;
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--ink);
+  resize: none;
+}
+.rv textarea:focus { outline: none; border-color: var(--pink); }
+.rv .rv-cancel, .rv .rv-clear { font-size: 13px; color: var(--sub); }
+.rv .rv-cancel { padding: 7px 14px; }
+.rv-actions .pill:disabled { opacity: .55; cursor: default; }
