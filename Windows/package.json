@@ -1,0 +1,22 @@
+{
+  "name": "aniframe",
+  "productName": "AniFrame",
+  "version": "1.1.0",
+  "private": true,
+  "type": "module",
+  "main": "src/main.cjs",
+  "scripts": {
+    "start": "node build.mjs prepare && electron .",
+    "build": "node build.mjs package",
+    "test": "node --test tests/*.test.*",
+    "smoke": "node tests/smoke.mjs"
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "hls.js": "1.7.5",
+    "lucide-static": "1.94.0",
+    "playwright-core": "1.66.1",
+    "png-to-ico": "3.0.2",
+    "resedit": "3.1.1"
+  }
+}

@@ -1,4 +1,6 @@
-# AniFrame · macOS 番剧播放器
+# AniFrame · 番剧播放器
+
+Windows 10 / 11 x64 版本见 [Windows 构建说明](Windows/README.md) 和 [使用说明](Windows/使用说明.txt)。以下为原版 macOS 说明。
 
 适用于 macOS 13 或更新版本，包含 Apple 芯片和 Intel 两种架构。双击「AniFrame.app」即可运行。可把它拖到「应用程序」文件夹。使用系统自带的 SwiftUI 和 AVFoundation，无需安装额外播放器或注册账号。
 
