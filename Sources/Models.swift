@@ -57,7 +57,7 @@ struct ShowSource: Identifiable, Hashable, Sendable, Codable {
     var tags: [String] = []
     var relatedSeasons:[Int64]? = nil
     var sid: Int64? { id.hasPrefix("bili:ss") ? Int64(id.dropFirst(7)) : nil }
-    var local: Bool { id.hasPrefix("file:") || id.hasPrefix("link:") }
+    var local: Bool { isOffline || id.hasPrefix("file:") || id.hasPrefix("link:") }
     var caption: String {
         if provider == biliName {return remarks}
         let line = remarks.hasPrefix("线路") ? String(remarks.prefix(4)) + " · " : ""
@@ -202,7 +202,7 @@ struct Library: Codable {
     var timing: [String:Double] = [:]
 }
 enum Page: String, CaseIterable, Identifiable {
-    case home="发现", index="番剧索引", week="每周放送", collection="我的追番", ratings="我的评分", history="播放历史", settings="偏好设置", search="搜索", detail="番剧详情"
+    case home="发现", index="番剧索引", week="每周放送", collection="我的追番", ratings="我的评分", history="播放历史", offline="离线缓存", settings="偏好设置", search="搜索", detail="番剧详情"
     var id: String {rawValue}
     var symbol: String {
         switch self {
@@ -212,6 +212,7 @@ enum Page: String, CaseIterable, Identifiable {
         case .collection:return "heart"
         case .ratings:return "star"
         case .history:return "clock.arrow.circlepath"
+        case .offline:return "arrow.down.circle"
         case .settings:return "gearshape"
         case .search:return "magnifyingglass"
         case .detail:return "tv"

@@ -39,6 +39,7 @@ struct Root:View {
                                         case .collection,.ratings,.history: PersonalPage(columns:columns)
                                         case .detail: DetailPage()
                                         case .search: ResultsPage(columns:columns)
+                                        case .offline: OfflinePage(library:app.offline)
                                         case .settings: SettingsPage()
                                         }
                                     }.frame(maxWidth:.infinity,alignment:.leading)
@@ -111,7 +112,7 @@ struct Sidebar:View {
             }.padding(.leading,9).padding(.top,46).padding(.bottom,25)
             ForEach([Page.home,.index,.week]) {page in NavItem(page:page)}
             Text("我的").label(11,.medium,.faint).padding(.leading,15).padding(.top,27).padding(.bottom,5)
-            ForEach([Page.collection,.ratings,.history]) {page in NavItem(page:page)}
+            ForEach([Page.collection,.ratings,.history,.offline]) {page in NavItem(page:page)}
             Spacer()
             if let last = app.timeline.first {
                 Button {app.open(last.card,resume:true)} label:{

@@ -127,8 +127,9 @@ struct WatchView:View {
             Text(p.card.title).label(15,.semibold,.white).lineLimit(1)
             Text(p.source.local && p.source.episodes.count == 1 ? "":p.ep.name).label(13,.medium,.white.opacity(0.67)).lineLimit(1)
             Spacer().frame(minWidth:60,maxHeight:.infinity).background(WindowDragArea()).layoutPriority(-1)
-            Text(p.source.provider).label(12,.medium,.white.opacity(0.72)).lineLimit(1)
+            Text(p.offlineItem?.provider ?? p.source.provider).label(12,.medium,.white.opacity(0.72)).lineLimit(1)
             ResolutionMenu(p:p)
+            CacheControl(library:app.offline,p:p)
             IconTap(icon:"star",help:"评分",color:.white){app.rating = p.card}
             IconTap(icon:"sidebar.right",help:side ? "收起选集" : "展开选集和线路",color:side ? .pinky:.white){side.toggle();showControls()}
         }.padding(.horizontal,14).frame(height:53).background(Color(0x18191F))

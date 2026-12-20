@@ -9,7 +9,7 @@ enum QualityPickerChecks {
         init(_ message: String) { errorDescription = message }
     }
 
-    private static func movie(at url: URL, width: Int, height: Int) async throws {
+    static func movie(at url: URL, width: Int, height: Int) async throws {
         let writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
         let settings: [String: Any] = [AVVideoWidthKey: width, AVVideoHeightKey: height, AVVideoCodecKey: AVVideoCodecType.h264]
         let input = AVAssetWriterInput(mediaType: .video, outputSettings: settings)

@@ -2,7 +2,7 @@ import Foundation
 
 /// Seconds from the beginning of the video. Colors are 24-bit RGB.
 /// Modes 1, 4, 5 and 6 are scrolling, bottom, top and reverse, respectively.
-struct Bullet: Identifiable, Sendable {
+struct Bullet: Identifiable, Sendable, Codable {
     let id: Int
     let time: Double
     let text: String

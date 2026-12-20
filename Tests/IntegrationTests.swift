@@ -227,6 +227,7 @@ struct IntegrationTests {
         await run("独立字幕与时间轴") { try SubtitleChecks.run() }
         await run("配音匹配与播放选项") { try MediaChecks.run() }
         await run("同季线路缓存") { try QualityCacheChecks.run() }
+        await run("直链离线缓存") { try await FileOfflineChecks.run() }
         await run("自动清晰度优选") { try await QualityPickerChecks.run() }
         await run("只跳过明确标注的广告") {
             let zero = Date(timeIntervalSince1970:100)

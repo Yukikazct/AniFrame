@@ -15,7 +15,7 @@ if [ -f "$headers/bridging.modulemap" ] && [ -f "$headers/module.modulemap" ] &&
 fi
 mode="${1:-release}"
 if [[ "$mode" == "test" ]]; then
-    "$compiler" "${opts[@]}" -D QA -target "$arch-apple-macos13.0" Sources/{Models,Catalog,Airing,WebSources,Bili,Danmu,QualityPicker,QualityCache,AdMarkers,Store,Playback,AutoQuality,Design,Artwork,MediaOptions,ExternalSubtitles,Voices}.swift Tests/{IntegrationTests,QualityPickerChecks,QualityCacheChecks,SubtitleChecks,AiringChecks,MediaChecks}.swift -o "$build/tests"
+    "$compiler" "${opts[@]}" -D QA -target "$arch-apple-macos13.0" Sources/{Models,Catalog,Airing,WebSources,Bili,Danmu,QualityPicker,QualityCache,AdMarkers,Store,Playback,AutoQuality,Design,Artwork,MediaOptions,ExternalSubtitles,Voices,CacheActions,OfflineLibrary,HLSOffline,FileOffline}.swift Tests/{IntegrationTests,QualityPickerChecks,QualityCacheChecks,SubtitleChecks,AiringChecks,MediaChecks,FileOfflineChecks,OfflineChecks}.swift -o "$build/tests"
     shift
     exec "$build/tests" "$@"
 fi

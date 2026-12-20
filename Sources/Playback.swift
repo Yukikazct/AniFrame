@@ -8,9 +8,11 @@ import UniformTypeIdentifiers
     let card:Card
     let source:ShowSource
     let index:Int
+    let offlineItem:OfflineItem?
+    var isOffline:Bool {offlineItem != nil}
     let player = AVPlayer()
     var ep:Episode {source.episodes[index]}
-    var key:String {store?.episodeKey(source,index) ?? "\(card.key)/\(index)"}
+    var key:String {offlineItem?.key ?? store?.episodeKey(source,index) ?? "\(card.key)/\(index)"}
     private let adMarkers = AdMarkers()
     private var undoTask:Task<Void,Never>?
     @Published var skipped:AdMarkers.Interval?
@@ -70,7 +72,8 @@ import UniformTypeIdentifiers
         let name = Data(key.utf8).base64EncodedString().replacingOccurrences(of:"/",with:"_")
         return LibraryDisk.folder.appendingPathComponent("Tracks").appendingPathComponent(String(name.prefix(156)) + "-" + String(name.suffix(36)) + ".data")
     }
-    init(store:Store,card:Card,source:ShowSource,index:Int) {
+    init(store:Store,card:Card,source:ShowSource,index:Int,offlineItem:OfflineItem? = nil) {
+        self.offlineItem = offlineItem
         self.store = store;self.card = card;self.source = source;self.index = index
         if ![0.5,0.75,1,1.25,1.5,1.75,2].contains(speed) {speed = 1}
         delay = store.lib.timing[card.key] ?? 0
@@ -90,7 +93,12 @@ import UniformTypeIdentifiers
             do {
                 let url:URL
                 var opts:[String:Any] = [:]
-                if source.provider == biliName {
+                if let offlineItem {
+                    guard let cached = store?.offline.localURL(offlineItem) else {
+                        fail("离线文件不存在，请重新缓存。");return
+                    }
+                    url = cached
+                } else if source.provider == biliName {
                     url = try await Bili.resolve(ep)
                     opts[AVURLAssetHTTPUserAgentKey] = Bili.userAgent
                     opts["AVURLAssetHTTPHeaderFieldsKey"] = ["Referer":Bili.referer]
@@ -104,7 +112,7 @@ import UniformTypeIdentifiers
                 let asset = AVURLAsset(url:url,options:opts)
                 let item = AVPlayerItem(asset:asset)
                 item.preferredForwardBufferDuration = 6
-                if url.pathExtension.lowercased() == "m3u8" && UserDefaults.standard.object(forKey:"skipMarkedAds") as? Bool != false {
+                if ["m3u8","movpkg"].contains(url.pathExtension.lowercased()) && UserDefaults.standard.object(forKey:"skipMarkedAds") as? Bool != false {
                     adMarkers.attach(item)
                 }
                 player.replaceCurrentItem(with:item)
@@ -222,7 +230,13 @@ import UniformTypeIdentifiers
     func remember() {
         guard let store,store.playback === self,ready,position > 0.1,!seekPending else {return}
         lastSave = position
-        let state = ProgressRecord(card:card,source:source.id,provider:source.provider,index:index,episode:ep,position:position,duration:duration,local:source.local ? source : nil)
+        var original = source.isOffline ? store.lib.history[card.key]?.local : (source.local ? source : nil)
+        if source.isOffline,let entry = offlineItem,let id = entry.sourceID,id.hasPrefix("link:") {
+            original = ShowSource(id:id,provider:entry.provider,title:card.title,image:"",year:"",category:"视频",
+                                  remarks:"1 个视频",summary:"",episodes:[entry.episode])
+        }
+        let state = ProgressRecord(card:card,source:offlineItem?.sourceID ?? source.id,provider:offlineItem?.provider ?? source.provider,
+                                   index:index,episode:offlineItem?.episode ?? ep,position:position,duration:duration,local:original)
         store.lib.history[card.key] = state
         if store.lib.entries[card.key]?.status == .wish {store.lib.entries[card.key]?.status = .watching}
         if store.lib.history.count > 250,let last = store.timeline.last { store.lib.history.removeValue(forKey:last.id) }
@@ -240,6 +254,7 @@ import UniformTypeIdentifiers
     func fail(_ message:String) {
         error = message;waiting = false;playing = false;player.pause()
         tick?.invalidate();tick = nil
+        if isOffline {store?.offline.checkAvailability();return}
         if let store,store.playback === self {store.invalidateHD(source,index)}
         if let store,store.playback === self,store.autoPick,!store.fallback.isEmpty {
             let next = store.fallback.removeFirst()
@@ -269,6 +284,23 @@ import UniformTypeIdentifiers
         hasLoadedDM = true
         rebuild()
         if FileManager.default.fileExists(atPath:cachedURL.path) {readDM(cachedURL,copy:false);return}
+        if let offlineItem,let store {
+            let url = store.offline.commentsURL(offlineItem)
+            guard FileManager.default.fileExists(atPath:url.path) else {dmMessage = "没有已保存的弹幕，可导入本地弹幕";return}
+            dmBusy = true
+            dmTask = Task {
+                defer {if !Task.isCancelled {dmBusy = false}}
+                let saved = await Task.detached(priority:.userInitiated) {
+                    try? JSONDecoder().decode([Bullet].self,from:Data(contentsOf:url))
+                }.value
+                guard !Task.isCancelled else {return}
+                remote = saved ?? []
+                cachedName = "离线弹幕"
+                dmMessage = "离线弹幕 · \(remote.count) 条"
+                rebuild()
+            }
+            return
+        }
         if source.local && store?.lib.chosenTracks[key] == nil {dmMessage = "可以搜索匹配或导入本地弹幕";return}
         guard UserDefaults.standard.object(forKey:"onlineDM") as? Bool != false else {dmMessage = "已关闭在线匹配";return}
         let counterpart = store?.choices.first(where:{$0.provider == biliName})
@@ -310,6 +342,7 @@ import UniformTypeIdentifiers
                     store?.save()
                 }
                 remote = data
+                snapshotComments()
                 activeCID = cid
                 cachedName = "哔哩哔哩"
                 dmMessage = "哔哩哔哩 · \(data.count) 条"
@@ -367,6 +400,10 @@ import UniformTypeIdentifiers
     private func dmFailed(_ error:Error) {
         guard !Task.isCancelled else {return}
         dmBusy = false;dmMessage = error.localizedDescription
+    }
+    func snapshotComments() {
+        guard !isOffline,store?.playback === self else {return}
+        store?.offline.storeComments(remote,for:key)
     }
     func send(_ text:String) {
         guard !text.trimmed.isEmpty else {return}

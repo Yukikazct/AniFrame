@@ -94,6 +94,8 @@ struct SiteResponse: Identifiable {
     var finished = false
 }
 @MainActor final class Store: ObservableObject {
+    let offline:OfflineLibrary
+    init(offline:OfflineLibrary? = nil) {self.offline = offline ?? OfflineLibrary()}
     @Published var autoPick = true {
         didSet {
             if autoPick != oldValue {
@@ -187,6 +189,7 @@ struct SiteResponse: Identifiable {
     }
     var choices: [ShowSource] { matching?.sources ?? [] }
     var selected: ShowSource? {
+        if let p = playback,p.source.isOffline {return p.source}
         if autoPick {return matching?.catalogue}
         return choices.first(where:{$0.id == chosen}) ?? choices.first
     }
@@ -331,6 +334,22 @@ struct SiteResponse: Identifiable {
         cancelHD()
         autoPick = UserDefaults.standard.object(forKey:"autoHD") as? Bool != false
         candidates = []; checks = [:]
+        if resume,let last = lib.history[candidate.key],
+           let cached = offline.items.first(where: { row in
+               row.card.key == candidate.key && row.status == .ready &&
+               (row.episode.id == last.episode.id || (last.episode.number != nil && row.episode.number == last.episode.number))
+           }),offline.localURL(cached) != nil {
+            if last.fraction < 0.98 {
+                playCached(cached)
+                return
+            }
+            if let n = cached.episode.number,
+               let next = offline.items.first(where:{$0.card.key == candidate.key && $0.episode.number == n+1 && $0.status == .ready}),
+               offline.localURL(next) != nil {
+                playCached(next)
+                return
+            }
+        }
         let local = lib.locals[candidate.key] ?? lib.history[candidate.key]?.local
         let reuse = page == .search && groups.contains(where:{$0.id == candidate.key})
         scrollID[page] = candidate.id
@@ -487,10 +506,10 @@ struct SiteResponse: Identifiable {
         return "\(title)/extra:\(episode.extraName)"
     }
     func nextEpisode(_ source:ShowSource,after ep:Episode,index:Int) -> StreamCandidate? {
-        let base = autoPick ? (selected ?? source) : source
+        let base = autoPick && !source.isOffline ? (selected ?? source) : source
         guard let i = base.index(matching:ep,fallback:index),base.episodes.indices.contains(i+1) else {return nil}
         let next = base.episodes[i+1]
-        if !source.local,source.category != "公开视频" {
+        if (!source.local || source.isOffline),source.category != "公开视频" {
             if let n = ep.number,let successor = next.number,successor != n+1 {return nil}
             if ep.number == nil && next.number == nil && ["国语","粤语","原声"].contains(ep.extraName) {return nil}
         }
@@ -505,8 +524,24 @@ struct SiteResponse: Identifiable {
         play(next.source,next.index,at:0)
     }
     func play(_ src:ShowSource,_ index:Int, at position:Double? = nil) {
-        guard card != nil,src.episodes.indices.contains(index) else {return}
+        guard src.episodes.indices.contains(index) else {return}
+        if src.isOffline {
+            guard let entry = offline.item(for:src.episodes[index].id),offline.localURL(entry) != nil else {
+                toast("此集缓存已失效");return
+            }
+            startCached(entry,source:src,index:index,at:position)
+            return
+        }
+        guard let card else {return}
         replayWhenReady = false
+        if let cached = offline.item(for:episodeKey(src,index)),cached.card.key == card.key,
+           offline.localURL(cached) != nil,autoPick || src.id == cached.sourceID {
+            let original = choices.first(where:{$0.id == cached.sourceID}) ?? src
+            if let newIndex = original.index(matching:src.episodes[index],fallback:index) {
+                startCached(cached,source:original,index:newIndex,at:position)
+                return
+            }
+        }
         if autoPick && !src.local {
             findHD(src,index,at:position)
             return

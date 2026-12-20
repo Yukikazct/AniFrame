@@ -105,7 +105,7 @@ struct ResolutionMenu:View {
             }
         } label:{
             HStack(spacing:5) {
-                if app.autoPick && p.qualityLimit == nil {Image(systemName:"sparkles").label(12,.semibold,.pinky)}
+                if app.autoPick && !p.isOffline && p.qualityLimit == nil {Image(systemName:"sparkles").label(12,.semibold,.pinky)}
                 Text(p.resolution.isEmpty ? "画质" : p.resolution).label(13,.semibold,.white)
                 Image(systemName:"chevron.down").label(9,.semibold,.white.opacity(0.65))
             }.padding(.horizontal,9).frame(height:26).tile(.white.opacity(0.1),7)

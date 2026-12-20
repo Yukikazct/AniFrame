@@ -53,6 +53,7 @@ struct DetailPage:View {
     @State private var chunk = 0
     @State private var showProblem = false
     @State private var voicePanel = false
+    @State private var cachePicker = false
     @State private var seekEpisode = ""
     var body:some View {
         if let card = app.card {
@@ -87,6 +88,13 @@ struct DetailPage:View {
                                 ActionPill(name:name,icon:"play.fill",filled:true){app.playDefault()}
                                     .disabled(!app.autoPick && (sel.episodes.first?.locked ?? true) && hist == nil)
                             } else if app.busy {ProgressView().controlSize(.small)}
+                            if let src = app.selected,!src.isOffline,!src.id.hasPrefix("file:") {
+                                Button {cachePicker = true} label:{
+                                    Label("缓存选集",systemImage:"arrow.down.circle").label(13,.semibold,.roseText)
+                                        .padding(.horizontal,11).frame(height:38).background(Color.roseBG).clipShape(Capsule())
+                                }.buttonStyle(HoverButton()).disabled(app.busy)
+                                .sheet(isPresented:$cachePicker){CachePicker(library:app.offline,source:src).environmentObject(app)}
+                            }
                             StatusButton(card:card)
                             let rating = app.lib.entries[card.key]?.review.score ?? 0
                             ActionPill(name:rating == 0 ? "评分" : String(format:"我的 %.1f",rating),icon:rating == 0 ? "star" : "star.fill"){app.rating = card}
